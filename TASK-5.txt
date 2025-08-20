@@ -1,0 +1,173 @@
+// image_tool.cpp
+#include <opencv2/opencv.hpp>
+#include <iostream>
+#include <string>
+#include <limits>
+
+using namespace cv;
+using namespace std;
+
+Mat image, processedImage;
+
+void pauseAndClose(const string& title) {
+    cout << "[INFO] Press any key on the image window to continue...\n";
+    waitKey(0);
+    destroyWindow(title);
+}
+
+string readLine(const string& prompt) {
+    cout << prompt;
+    string s;
+    // consume leftover newline if any
+    if (cin.peek() == '\n') cin.ignore(numeric_limits<streamsize>::max(), '\n');
+    getline(cin, s);
+    return s;
+}
+
+void loadImage() {
+    string path = readLine("Enter image path: ");
+    image = imread(path, IMREAD_COLOR);
+    if (image.empty()) {
+        cout << "⚠ Error: Could not load image. Check path/permissions.\n";
+        return;
+    }
+    processedImage = image.clone();
+    cout << "✅ Image loaded: " << image.cols << "x" << image.rows << "\n";
+}
+
+void showCurrent(const string& title = "Current Image") {
+    if (processedImage.empty()) { cout << "⚠ No image loaded.\n"; return; }
+    imshow(title, processedImage);
+    pauseAndClose(title);
+}
+
+void applyGrayscale() {
+    if (processedImage.empty()) { cout << "⚠ Load image first.\n"; return; }
+    Mat gray;
+    cvtColor(processedImage, gray, COLOR_BGR2GRAY);
+    cvtColor(gray, processedImage, COLOR_GRAY2BGR); // keep 3 channels for consistency
+    imshow("Grayscale", processedImage);
+    pauseAndClose("Grayscale");
+}
+
+void applyBlur() {
+    if (processedImage.empty()) { cout << "⚠ Load image first.\n"; return; }
+    int k;
+    cout << "Gaussian kernel size (odd, e.g. 3/5/7): ";
+    cin >> k;
+    if (k % 2 == 0 || k <= 0) { cout << "⚠ Kernel must be positive odd.\n"; return; }
+    GaussianBlur(processedImage, processedImage, Size(k, k), 0);
+    imshow("Blurred", processedImage);
+    pauseAndClose("Blurred");
+}
+
+void applySharpen() {
+    if (processedImage.empty()) { cout << "⚠ Load image first.\n"; return; }
+    Mat kernel = (Mat_<float>(3,3) <<
+                  0, -1, 0,
+                 -1,  5,-1,
+                  0, -1, 0);
+    filter2D(processedImage, processedImage, processedImage.depth(), kernel);
+    imshow("Sharpened", processedImage);
+    pauseAndClose("Sharpened");
+}
+
+void adjustBrightnessContrast() {
+    if (processedImage.empty()) { cout << "⚠ Load image first.\n"; return; }
+    double alpha; // contrast
+    double beta;  // brightness
+    cout << "Contrast (alpha, e.g. 1.0–3.0): ";
+    cin >> alpha;
+    cout << "Brightness (beta, e.g. -100–100): ";
+    cin >> beta;
+    processedImage.convertTo(processedImage, -1, alpha, beta);
+    imshow("Brightness/Contrast", processedImage);
+    pauseAndClose("Brightness/Contrast");
+}
+
+void resizeImage() {
+    if (processedImage.empty()) { cout << "⚠ Load image first.\n"; return; }
+    int width, height;
+    cout << "New width: ";  cin >> width;
+    cout << "New height: "; cin >> height;
+    if (width <= 0 || height <= 0) { cout << "⚠ Invalid size.\n"; return; }
+    resize(processedImage, processedImage, Size(width, height), 0, 0, INTER_AREA);
+    imshow("Resized", processedImage);
+    pauseAndClose("Resized");
+}
+
+void cropImage() {
+    if (processedImage.empty()) { cout << "⚠ Load image first.\n"; return; }
+    int x, y, w, h;
+    cout << "Crop x y width height: ";
+    cin >> x >> y >> w >> h;
+    if (x < 0 || y < 0 || w <= 0 || h <= 0 ||
+        x + w > processedImage.cols || y + h > processedImage.rows) {
+        cout << "⚠ Invalid crop rectangle.\n"; return;
+    }
+    processedImage = processedImage(Rect(x, y, w, h)).clone();
+    imshow("Cropped", processedImage);
+    pauseAndClose("Cropped");
+}
+
+void saveImage() {
+    if (processedImage.empty()) { cout << "⚠ Load image first.\n"; return; }
+    string out = readLine("Save as (e.g., output.jpg/png): ");
+    if (out.empty()) { cout << "⚠ Empty filename.\n"; return; }
+    if (imwrite(out, processedImage)) {
+        cout << "💾 Saved: " << out << "\n";
+    } else {
+        cout << "⚠ Failed to save. Check path/permissions.\n";
+    }
+}
+
+void showMenu() {
+    cout << "\n===== Image Processing Tool (OpenCV) =====\n"
+         << "1. Load Image\n"
+         << "2. Display Image\n"
+         << "3. Grayscale\n"
+         << "4. Blur\n"
+         << "5. Sharpen\n"
+         << "6. Brightness/Contrast\n"
+         << "7. Resize\n"
+         << "8. Crop\n"
+         << "9. Save Image\n"
+         << "10. Reset to Original\n"
+         << "11. Exit\n"
+         << "Choose: ";
+}
+
+int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+
+    int choice = 0;
+    do {
+        showMenu();
+        if (!(cin >> choice)) {
+            cout << "⚠ Invalid input.\n";
+            cin.clear();
+            cin.ignore(numeric_limits<streamsize>::max(), '\n');
+            continue;
+        }
+        switch (choice) {
+            case 1: loadImage(); break;
+            case 2: showCurrent(); break;
+            case 3: applyGrayscale(); break;
+            case 4: applyBlur(); break;
+            case 5: applySharpen(); break;
+            case 6: adjustBrightnessContrast(); break;
+            case 7: resizeImage(); break;
+            case 8: cropImage(); break;
+            case 9: saveImage(); break;
+            case 10:
+                if (!image.empty()) { processedImage = image.clone(); cout << "↩ Reset to original.\n"; }
+                else cout << "⚠ Load image first.\n";
+                break;
+            case 11: cout << "👋 Bye!\n"; break;
+            default: cout << "⚠ Invalid choice.\n";
+        }
+    } while (choice != 11);
+
+    return 0;
+}
